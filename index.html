@@ -1,0 +1,935 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#0a0c0f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="健身日历">
+<meta name="format-detection" content="telephone=no">
+<title>健身日历</title>
+<link rel="apple-touch-icon" sizes="180x180" href="./icon-192.png">
+<link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
+<link rel="manifest" href="./manifest.webmanifest">
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    min-height:100vh;
+    background:#0a0c0f;
+    background-image:radial-gradient(120% 70% at 50% -10%,#141c25 0%,rgba(10,12,15,0) 62%);
+    color:#eef2f6;
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
+    max-width:480px;margin:0 auto;
+    padding:calc(env(safe-area-inset-top) + 22px) 18px calc(env(safe-area-inset-bottom) + 92px);
+    -webkit-user-select:none;user-select:none;
+  }
+  .page{display:none;flex-direction:column;gap:16px}
+  .page.on{display:flex}
+
+  /* ---------- 顶部 ---------- */
+  .head{display:flex;align-items:baseline;justify-content:space-between;padding:0 4px}
+  .brand{font-size:13px;letter-spacing:1.5px;color:#7b8794;font-weight:500}
+  .hdate{font-size:13px;color:#6b7683;font-variant-numeric:tabular-nums}
+
+  /* ---------- 周条 ---------- */
+  .week{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+  .d{
+    position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;
+    padding:11px 0 14px;background:transparent;border:0;border-radius:16px;
+    color:#6b7683;font:inherit;cursor:pointer;
+    transition:background .18s ease,color .18s ease,box-shadow .18s ease;
+  }
+  .d .dw{font-size:11px;letter-spacing:1px;line-height:1}
+  .d .dn{font-size:15px;font-weight:600;line-height:1.2;font-variant-numeric:tabular-nums}
+  .d .dot{position:absolute;bottom:6px;width:3px;height:3px;border-radius:50%;background:transparent;transition:background .18s}
+  .d[data-type="train"] .dot,.d[data-type="recover"] .dot{background:#333e4b}
+  .d.sel{background:#182029;color:#eef2f6}
+  .d.sel[data-type="train"] .dot,.d.sel[data-type="recover"] .dot{background:#c8f751}
+  .d.today{box-shadow:inset 0 0 0 1px rgba(200,247,81,.32)}
+  .d.today .dn{color:#c8f751}
+
+  /* ---------- 卡片 ---------- */
+  .card{
+    --c:#c8f751;--cb:200,247,81;
+    background:#111720;
+    border:1px solid #1c2530;
+    border-radius:24px;
+    padding:22px 20px 8px;
+    transition:border-color .3s ease,box-shadow .3s ease;
+    touch-action:pan-y;
+  }
+  .card.plain{padding:20px}
+  .card[data-type="train"]{--c:#c8f751;--cb:200,247,81}
+  .card[data-type="recover"]{--c:#6fd6b8;--cb:111,214,184}
+  .card[data-type="rest"]{--c:#8b949e;--cb:139,148,158}
+  .card.done{border-color:var(--c);box-shadow:0 16px 44px -26px var(--c)}
+
+  .top{display:flex;align-items:center;justify-content:space-between}
+  .pill{
+    font-size:11px;letter-spacing:1.5px;font-weight:500;
+    padding:4px 10px;border-radius:999px;
+    color:var(--c);background:rgba(var(--cb),.10);border:1px solid rgba(var(--cb),.26);
+  }
+  .dur{font-size:12px;color:#6b7683;font-variant-numeric:tabular-nums}
+
+  .title{
+    font-size:clamp(30px,9vw,38px);font-weight:700;line-height:1.15;
+    letter-spacing:-.5px;margin-top:14px;
+  }
+  .sub{margin-top:7px;font-size:12.5px;color:#6b7683;letter-spacing:.2px}
+
+  .prog{display:flex;align-items:center;gap:12px;margin-top:20px}
+  .bar{flex:1;height:3px;border-radius:2px;background:#1b232d;overflow:hidden}
+  .bar i{display:block;height:100%;width:0;background:var(--c);border-radius:2px;transition:width .34s cubic-bezier(.4,0,.2,1)}
+  .cnt{font-size:12px;color:#6b7683;font-variant-numeric:tabular-nums;min-width:32px;text-align:right}
+
+  .list{list-style:none;margin-top:6px}
+  .item{
+    display:flex;align-items:center;gap:14px;
+    padding:17px 0;border-bottom:1px solid #172029;
+    cursor:pointer;transition:opacity .18s ease;
+  }
+  .item:last-child{border-bottom:0;padding-bottom:22px}
+  .chk{
+    flex:none;width:22px;height:22px;border-radius:50%;
+    border:1.5px solid #3a4551;position:relative;
+    transition:background .18s ease,border-color .18s ease,transform .12s ease;
+  }
+  .item:active .chk{transform:scale(.9)}
+  .item.on .chk{background:var(--c);border-color:var(--c)}
+  .item.on .chk::after{
+    content:'';position:absolute;left:6.5px;top:4px;
+    width:5px;height:9px;
+    border-right:2px solid #0a0c0f;border-bottom:2px solid #0a0c0f;
+    transform:rotate(42deg);
+  }
+  .nm{flex:1;font-size:16px;font-weight:500;letter-spacing:.2px;transition:color .18s ease}
+  .reps{font-size:13px;color:#7b8794;font-variant-numeric:tabular-nums;transition:color .18s ease}
+  .item.on .nm{color:#5c6773}
+  .item.on .reps{color:#48525e}
+
+  .spacer{flex:1}
+  .hint{font-size:11px;color:#424c58;text-align:center;letter-spacing:.4px}
+
+  /* ---------- 分段控件 ---------- */
+  .seg{display:flex;gap:6px;background:#111720;border:1px solid #1c2530;border-radius:16px;padding:5px}
+  .seg button{
+    flex:1;border:0;background:transparent;color:#6b7683;font:inherit;
+    font-size:13px;padding:9px 0;border-radius:11px;cursor:pointer;
+    transition:background .18s,color .18s;letter-spacing:2px;
+  }
+  .seg button.on{background:#1d2530;color:#eef2f6}
+
+  /* ---------- 统计 ---------- */
+  .mhead{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}
+  .mlabel{font-size:15px;font-weight:600;letter-spacing:.5px;font-variant-numeric:tabular-nums}
+  .nav-b{
+    width:30px;height:30px;border-radius:10px;border:1px solid #232c37;background:#151c25;
+    color:#9aa6b3;font-size:16px;line-height:1;cursor:pointer;
+    display:flex;align-items:center;justify-content:center;
+  }
+  .nav-b:disabled{opacity:.28;cursor:default}
+  .mstats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:18px}
+  .ms{background:#151c25;border-radius:14px;padding:12px 0;text-align:center}
+  .ms b{display:block;font-size:20px;font-weight:700;letter-spacing:-.3px;font-variant-numeric:tabular-nums}
+  .ms span{display:block;font-size:11px;color:#6b7683;margin-top:3px;letter-spacing:.5px}
+
+  .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+  .cw{text-align:center;font-size:10.5px;color:#4d5763;padding-bottom:4px;letter-spacing:1px}
+  .cell{
+    aspect-ratio:1;border-radius:12px;background:#161d26;
+    display:flex;align-items:center;justify-content:center;
+    font-size:12.5px;color:#6b7683;font-variant-numeric:tabular-nums;
+    cursor:pointer;position:relative;
+    transition:transform .12s,background .18s,box-shadow .18s;
+  }
+  .cell:active{transform:scale(.94)}
+  .cell.pad{background:transparent;cursor:default}
+  .cell.pad:active{transform:none}
+  .cell.fut{background:#10161d;color:#333d48;cursor:default}
+  .cell.fut:active{transform:none}
+  .cell.lv1{background:rgba(200,247,81,.18);color:#c8f751}
+  .cell.lv2{background:rgba(200,247,81,.50);color:#0a0c0f;font-weight:600}
+  .cell.lv3{background:#c8f751;color:#0a0c0f;font-weight:600}
+  .cell.today{box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.55)}
+  .cell.sel{box-shadow:inset 0 0 0 1.5px #fff}
+  .dayinfo{margin-top:16px;padding-top:14px;border-top:1px solid #1a222c;font-size:12.5px;color:#7b8794;line-height:1.6;min-height:22px}
+  .dayinfo b{color:#eef2f6;font-weight:600}
+  .legend{display:flex;align-items:center;font-size:10.5px;color:#4d5763;padding:2px 0 4px;letter-spacing:.5px}
+  .legend i{width:8px;height:8px;border-radius:3px;display:inline-block;margin:0 6px 0 12px}
+  .legend i:first-child{margin-left:0}
+  .legend .lg1{background:rgba(200,247,81,.18)}
+  .legend .lg3{background:#c8f751}
+
+  .yrow{display:flex;align-items:center;gap:10px;padding:7.5px 0;cursor:pointer}
+  .yrow .ym{width:30px;font-size:11.5px;color:#6b7683;font-variant-numeric:tabular-nums}
+  .yrow .ybar{flex:1;height:6px;border-radius:3px;background:#1a222c;overflow:hidden}
+  .yrow .ybar i{display:block;height:100%;background:#c8f751;border-radius:3px;transition:width .3s ease}
+  .yrow .yv{width:38px;text-align:right;font-size:11.5px;color:#7b8794;font-variant-numeric:tabular-nums}
+  .yrow.cur .ym{color:#eef2f6}
+
+  /* ---------- 身体 ---------- */
+  .brow{display:flex;align-items:flex-end;gap:34px}
+  .blbl{display:block;font-size:11px;color:#6b7683;letter-spacing:1px;margin-bottom:8px}
+  .bnum{font-size:34px;font-weight:700;letter-spacing:-1px;font-variant-numeric:tabular-nums;line-height:1}
+  .bnum small{font-size:13px;font-weight:500;color:#6b7683;margin-left:3px;letter-spacing:0}
+  .btag{display:inline-block;margin-top:7px;font-size:11px;padding:2px 8px;border-radius:999px}
+  .t-low{color:#6fb3ff;background:rgba(111,179,255,.12)}
+  .t-good{color:#c8f751;background:rgba(200,247,81,.12)}
+  .t-warn{color:#f5c451;background:rgba(245,196,81,.12)}
+  .t-bad{color:#ff7a6b;background:rgba(255,122,107,.14)}
+
+  .bmeta{display:flex;gap:10px;margin-top:20px;padding-top:16px;border-top:1px solid #18212b;flex-wrap:wrap}
+  .meta-btn,.meta-item{
+    font:inherit;font-size:12.5px;color:#7b8794;background:#161d26;border:1px solid #1f2833;
+    border-radius:12px;padding:8px 12px;display:flex;gap:5px;align-items:center;
+  }
+  .meta-btn b,.meta-item b{color:#eef2f6;font-weight:600;font-variant-numeric:tabular-nums}
+  .meta-btn{cursor:pointer}
+
+  .add{
+    width:100%;padding:14px;border-radius:18px;border:1px dashed #2a3542;
+    background:transparent;color:#7b8794;font:inherit;font-size:13.5px;
+    letter-spacing:1px;cursor:pointer;transition:background .18s,color .18s;
+  }
+  .add:active{background:#161d26;color:#eef2f6}
+
+  .form{display:none}
+  .form.on{display:block}
+  .fgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}
+  .fld{display:flex;flex-direction:column;gap:6px}
+  .fld.wide{margin-top:14px}
+  .fld span{font-size:11px;color:#6b7683;letter-spacing:.5px}
+  .fld input{
+    width:100%;background:#0e141b;border:1px solid #222c38;border-radius:12px;
+    color:#eef2f6;font:inherit;font-size:15px;padding:11px 12px;
+    font-variant-numeric:tabular-nums;outline:none;
+    -webkit-appearance:none;appearance:none;
+  }
+  .fld input:focus{border-color:#c8f751}
+  .fld input::placeholder{color:#3d4753}
+  .fbtns{display:flex;gap:10px;margin-top:16px}
+  .primary{flex:1;background:#c8f751;color:#0a0c0f;border:0;border-radius:14px;padding:13px;font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+  .ghost{width:86px;background:transparent;border:1px solid #232c37;color:#7b8794;border-radius:14px;font:inherit;font-size:14px;cursor:pointer}
+
+  .chart-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+  .chart-title{font-size:12px;color:#6b7683;letter-spacing:1px}
+  .seg2{display:flex;gap:4px}
+  .seg2 button{border:0;background:#161d26;color:#6b7683;font:inherit;font-size:11.5px;padding:5px 10px;border-radius:9px;cursor:pointer;transition:.18s}
+  .seg2 button.on{background:#232e3a;color:#eef2f6}
+  svg.chart{width:100%;height:auto;display:block}
+  .chart-empty{font-size:12px;color:#465060;text-align:center;padding:26px 0}
+  .chart-last{font-size:11.5px;color:#6b7683;display:flex;justify-content:space-between;padding-top:4px}
+
+  .hitem{display:flex;align-items:center;gap:10px;padding:13px 0;border-bottom:1px solid #172029;font-size:13px}
+  .hitem:last-child{border-bottom:0}
+  .hd{width:72px;color:#7b8794;font-variant-numeric:tabular-nums;font-size:12px;flex:none}
+  .hw{flex:1;color:#eef2f6;font-variant-numeric:tabular-nums;font-size:13.5px}
+  .hw small{color:#6b7683;font-size:11px;margin-left:4px}
+  .hdel{border:0;background:transparent;color:#3d4753;font-size:16px;cursor:pointer;padding:2px 8px;line-height:1}
+
+  /* ---------- 底栏 ---------- */
+  .tabbar{
+    position:fixed;left:0;right:0;bottom:0;z-index:20;
+    display:flex;justify-content:center;
+    padding:0 18px calc(env(safe-area-inset-bottom) + 10px);
+    pointer-events:none;
+  }
+  .tabbar .inner{
+    pointer-events:auto;
+    display:flex;gap:4px;width:100%;max-width:444px;
+    background:rgba(17,23,32,.92);
+    -webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);
+    border:1px solid #1f2833;border-radius:22px;padding:6px;
+  }
+  .tab{
+    flex:1;border:0;background:transparent;color:#6b7683;font:inherit;
+    font-size:10.5px;letter-spacing:1px;padding:8px 0 7px;border-radius:16px;
+    display:flex;flex-direction:column;align-items:center;gap:4px;
+    cursor:pointer;transition:background .18s,color .18s;
+  }
+  .tab svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+  .tab.on{background:#1d2530;color:#eef2f6}
+</style>
+</head>
+<body>
+
+<!-- ================= 计划 ================= -->
+<div class="page on" id="p-plan">
+  <header class="head">
+    <span class="brand">健身日历</span>
+    <span class="hdate" id="hdate"></span>
+  </header>
+
+  <nav class="week" id="week"></nav>
+
+  <section class="card" data-type="train">
+    <div class="top">
+      <span class="pill">训练</span>
+      <span class="dur"></span>
+    </div>
+    <h2 class="title"></h2>
+    <p class="sub"></p>
+    <div class="prog">
+      <div class="bar"><i></i></div>
+      <span class="cnt">0/0</span>
+    </div>
+    <ul class="list"></ul>
+  </section>
+
+  <div class="spacer"></div>
+  <p class="hint">左右滑动切换日期 · 点击动作打卡</p>
+</div>
+
+<!-- ================= 统计 ================= -->
+<div class="page" id="p-stat">
+  <header class="head">
+    <span class="brand">训练统计</span>
+    <span class="hdate" id="sdate"></span>
+  </header>
+
+  <div class="seg" id="statSeg">
+    <button data-v="m" class="on">月</button>
+    <button data-v="y">年</button>
+  </div>
+
+  <div id="statBody"></div>
+</div>
+
+<!-- ================= 身体 ================= -->
+<div class="page" id="p-body">
+  <header class="head">
+    <span class="brand">身体数据</span>
+    <span class="hdate">BMI 按中国成人标准</span>
+  </header>
+
+  <section class="card plain">
+    <div class="brow">
+      <div>
+        <span class="blbl">当前体重</span>
+        <b class="bnum"><span id="bW">—</span><small>kg</small></b>
+      </div>
+      <div>
+        <span class="blbl">BMI</span>
+        <b class="bnum" id="bBmi">—</b>
+        <div><span class="btag" id="bTag" style="display:none"></span></div>
+      </div>
+    </div>
+    <div class="bmeta">
+      <button class="meta-btn" id="hBtn">身高 <b id="bH">—</b> cm</button>
+      <span class="meta-item">腰围 <b id="bWaist">—</b> cm</span>
+      <span class="meta-item">体脂 <b id="bBf">—</b> %</span>
+    </div>
+  </section>
+
+  <button class="add" id="addBtn">＋ 记录身体数据</button>
+
+  <section class="card plain form" id="bodyForm">
+    <label class="fld wide">
+      <span>日期</span>
+      <input type="date" id="fDate">
+    </label>
+    <div class="fgrid">
+      <label class="fld"><span>体重 kg</span><input type="number" inputmode="decimal" step="0.1" id="fW" placeholder="—"></label>
+      <label class="fld"><span>腰围 cm</span><input type="number" inputmode="decimal" step="0.1" id="fWaist" placeholder="—"></label>
+      <label class="fld"><span>体脂 %</span><input type="number" inputmode="decimal" step="0.1" id="fBf" placeholder="—"></label>
+    </div>
+    <div class="fbtns">
+      <button class="ghost" id="fCancel" type="button">取消</button>
+      <button class="primary" id="fSave" type="button">保存</button>
+    </div>
+  </section>
+
+  <section class="card plain">
+    <div class="chart-head">
+      <span class="chart-title">趋势</span>
+      <div class="seg2" id="metricSeg">
+        <button data-m="w" class="on">体重</button>
+        <button data-m="waist">腰围</button>
+      </div>
+    </div>
+    <svg class="chart" id="chart" viewBox="0 0 300 110"></svg>
+    <p class="chart-empty" id="chartEmpty">记录两条以上数据后显示趋势</p>
+    <div class="chart-last" id="chartLast" style="display:none"><span id="clFirst"></span><span id="clLast"></span></div>
+  </section>
+
+  <section class="card plain" id="bodyList"></section>
+</div>
+
+<!-- ================= 底栏 ================= -->
+<nav class="tabbar">
+  <div class="inner">
+    <button class="tab on" data-tab="plan">
+      <svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="4"/><path d="M3.5 10h17M8 3.5v3M16 3.5v3"/></svg>
+      <span>计划</span>
+    </button>
+    <button class="tab" data-tab="stat">
+      <svg viewBox="0 0 24 24"><path d="M6 19.5v-7M12 19.5V5M18 19.5v-10.5"/></svg>
+      <span>统计</span>
+    </button>
+    <button class="tab" data-tab="body">
+      <svg viewBox="0 0 24 24"><path d="M12 20.4S5 16.2 5 11.1A3.9 3.9 0 0 1 12 8.4a3.9 3.9 0 0 1 7 2.7c0 5.1-7 9.3-7 9.3z"/></svg>
+      <span>身体</span>
+    </button>
+  </div>
+</nav>
+
+<script>
+(function(){
+  'use strict';
+
+  /* ===================== 数据 ===================== */
+  var PLAN = {
+    1:{k:'周一',t:'下肢臀腿',type:'train',dur:'40~45min',items:[['高脚杯深蹲','5×20'],['罗马尼亚硬拉','5×20'],['保加利亚分腿蹲','4×15/侧'],['臀桥','5×25']]},
+    2:{k:'周二',t:'恢复',type:'recover',dur:'',items:[['步行','8000步'],['拉伸','10min']]},
+    3:{k:'周三',t:'上肢推拉',type:'train',dur:'40min',items:[['哑铃推举','5×20'],['哑铃划船','5×20/侧'],['俯卧撑','4×12~15'],['侧平举','5×20']]},
+    4:{k:'周四',t:'恢复',type:'recover',dur:'',items:[['步行','8000步'],['拉伸','10min']]},
+    5:{k:'周五',t:'全身循环',type:'train',dur:'40min',items:[['深蹲推举','4×20'],['硬拉+划船','4×20'],['弓步蹲','4×15/侧'],['开合跳','4×40秒']]},
+    6:{k:'周六',t:'有氧+核心',type:'train',dur:'45min',items:[['快走/慢跑/跳绳','30min'],['平板支撑','4×45秒'],['死虫','4×20/侧'],['全身拉伸','10min']]},
+    0:{k:'周日',t:'休息',type:'rest',dur:'',items:[['散步',''],['拉伸','']]}
+  };
+  var LABEL = {train:'训练',recover:'恢复',rest:'休息'};
+  var DOW = ['日','一','二','三','四','五','六'];
+
+  function p2(n){ return n < 10 ? '0' + n : '' + n; }
+  function fmt(d){ return d.getFullYear() + '-' + (d.getMonth()+1) + '-' + d.getDate(); }   // 打卡 key
+  function iso(d){ return d.getFullYear() + '-' + p2(d.getMonth()+1) + '-' + p2(d.getDate()); } // 身体记录用
+  function addDays(d,n){ var x = new Date(d.getTime()); x.setDate(x.getDate()+n); return x; }
+  function parseISO(s){ var a = String(s).split('-'); return new Date(+a[0], +a[1]-1, +a[2]); }
+
+  function getDone(key){
+    try{
+      var v = JSON.parse(localStorage.getItem('fitcal:' + key) || '[]');
+      return Array.isArray(v) ? v : [];
+    }catch(e){ return []; }
+  }
+  function setDone(key, arr){
+    try{ localStorage.setItem('fitcal:' + key, JSON.stringify(arr)); }catch(e){}
+  }
+
+  var today = new Date(); today.setHours(0,0,0,0);
+  var monday = addDays(today, -((today.getDay() + 6) % 7));
+  var view = new Date(today.getTime());
+
+  /* ===================== 计划页 ===================== */
+  var weekEl  = document.getElementById('week');
+  var card    = document.querySelector('#p-plan .card');
+  var pillEl  = card.querySelector('.pill');
+  var durEl   = card.querySelector('.dur');
+  var titleEl = card.querySelector('.title');
+  var subEl   = card.querySelector('.sub');
+  var barFill = card.querySelector('.bar i');
+  var cntEl   = card.querySelector('.cnt');
+  var listEl  = card.querySelector('.list');
+
+  document.getElementById('hdate').textContent =
+    (today.getMonth()+1) + '月' + today.getDate() + '日 周' + DOW[today.getDay()];
+  document.getElementById('sdate').textContent = today.getFullYear() + ' 年度';
+
+  weekEl.innerHTML = [0,1,2,3,4,5,6].map(function(i){
+    var d = addDays(monday, i);
+    var p = PLAN[d.getDay()];
+    return '<button class="d" type="button" data-i="' + i + '" data-type="' + p.type + '">' +
+             '<span class="dw">' + DOW[d.getDay()] + '</span>' +
+             '<span class="dn">' + d.getDate() + '</span>' +
+             '<i class="dot"></i>' +
+           '</button>';
+  }).join('');
+
+  function updateProgress(){
+    var p = PLAN[view.getDay()];
+    var n = p.items.length;
+    var c = getDone(fmt(view)).filter(function(i){ return i >= 0 && i < n; }).length;
+    barFill.style.width = (n ? (c / n * 100) : 0) + '%';
+    cntEl.textContent = c + '/' + n;
+    card.classList.toggle('done', n > 0 && c === n);
+  }
+
+  function render(){
+    var vk = fmt(view), tk = fmt(today);
+
+    Array.prototype.forEach.call(weekEl.children, function(b, i){
+      var d = addDays(monday, i);
+      b.classList.toggle('sel', fmt(d) === vk);
+      b.classList.toggle('today', fmt(d) === tk);
+    });
+
+    var p = PLAN[view.getDay()];
+    var done = getDone(vk);
+
+    card.dataset.type = p.type;
+    pillEl.textContent = LABEL[p.type];
+    durEl.textContent = p.dur || '';
+    titleEl.textContent = p.t;
+    subEl.textContent = (view.getMonth()+1) + '月' + view.getDate() + '日 ' + p.k + (vk === tk ? ' · 今天' : '');
+
+    listEl.innerHTML = p.items.map(function(it, i){
+      var on = done.indexOf(i) > -1;
+      return '<li class="item' + (on ? ' on' : '') + '" data-i="' + i + '">' +
+               '<span class="chk"></span>' +
+               '<span class="nm">' + it[0] + '</span>' +
+               (it[1] ? '<span class="reps">' + it[1] + '</span>' : '') +
+             '</li>';
+    }).join('');
+
+    updateProgress();
+  }
+
+  function select(i){
+    view = addDays(monday, i);
+    render();
+  }
+
+  weekEl.addEventListener('click', function(e){
+    var b = e.target.closest ? e.target.closest('.d') : null;
+    if (!b) return;
+    select(parseInt(b.dataset.i, 10));
+  });
+
+  listEl.addEventListener('click', function(e){
+    var li = e.target.closest ? e.target.closest('.item') : null;
+    if (!li) return;
+    var i = parseInt(li.dataset.i, 10);
+    var key = fmt(view);
+    var arr = getDone(key);
+    var at = arr.indexOf(i);
+    if (at > -1) arr.splice(at, 1); else arr.push(i);
+    setDone(key, arr);
+    li.classList.toggle('on', arr.indexOf(i) > -1);
+    updateProgress();
+    if (navigator.vibrate) { try{ navigator.vibrate(8); }catch(e){} }
+  });
+
+  var sx = 0, sy = 0, tracking = false;
+  card.addEventListener('touchstart', function(e){
+    var t = e.touches[0];
+    sx = t.clientX; sy = t.clientY; tracking = true;
+  }, {passive:true});
+  card.addEventListener('touchend', function(e){
+    if (!tracking) return;
+    tracking = false;
+    var t = e.changedTouches[0];
+    var dx = t.clientX - sx, dy = t.clientY - sy;
+    if (Math.abs(dx) < 60 || Math.abs(dy) > 50) return;
+    var idx = 0;
+    Array.prototype.forEach.call(weekEl.children, function(b, i){
+      if (b.classList.contains('sel')) idx = i;
+    });
+    var ni = idx + (dx < 0 ? 1 : -1);
+    if (ni < 0 || ni > 6) return;
+    select(ni);
+  }, {passive:true});
+
+  /* ===================== 统计页 ===================== */
+  var statBody = document.getElementById('statBody');
+  var statSeg  = document.getElementById('statSeg');
+  var statMode = 'm';
+  var viewMonth = new Date(today.getFullYear(), today.getMonth(), 1);
+  var viewYear  = today.getFullYear();
+  var selDate   = new Date(today.getTime());
+
+  function dayStats(date){
+    var p = PLAN[date.getDay()];
+    var req = p.items.length;
+    var d = getDone(fmt(date));
+    var done = d.filter(function(i){ return i >= 0 && i < req; }).length;
+    return {req:req, done:done};
+  }
+
+  function renderMonth(){
+    var y = viewMonth.getFullYear(), m = viewMonth.getMonth();
+    var first = new Date(y, m, 1);
+    var daysIn = new Date(y, m+1, 0).getDate();
+    var padFirst = (first.getDay() + 6) % 7;
+
+    var sumReq = 0, sumDone = 0, chk = 0, full = 0;
+    var cells = '';
+    for (var i = 0; i < padFirst; i++) cells += '<div class="cell pad"></div>';
+
+    for (var d = 1; d <= daysIn; d++){
+      var date = new Date(y, m, d);
+      var st = dayStats(date);
+      var cls = 'cell';
+      if (date > today){
+        cls += ' fut';
+      } else {
+        sumReq += st.req; sumDone += st.done;
+        if (st.done > 0) chk++;
+        if (st.done === st.req) full++;
+        cls += st.done === 0 ? '' : (st.done === st.req ? ' lv3' : ' lv1');
+      }
+      if (fmt(date) === fmt(today)) cls += ' today';
+      if (selDate && fmt(selDate) === fmt(date)) cls += ' sel';
+      cells += '<div class="' + cls + '" data-d="' + fmt(date) + '">' + d + '</div>';
+    }
+
+    var rate = sumReq ? Math.round(sumDone / sumReq * 100) : 0;
+    var atNow = (y === today.getFullYear() && m === today.getMonth());
+    var info = '点击日期查看当天完成情况';
+    if (selDate && selDate.getFullYear() === y && selDate.getMonth() === m){
+      var s2 = dayStats(selDate);
+      var p2d = PLAN[selDate.getDay()];
+      info = '<b>' + (m+1) + '月' + selDate.getDate() + '日 ' + p2d.k + ' · ' + p2d.t + '</b> — ' +
+             (s2.done === s2.req ? '已全部完成 ✓' : '完成 ' + s2.done + '/' + s2.req);
+    }
+
+    statBody.innerHTML =
+      '<section class="card plain">' +
+        '<div class="mhead">' +
+          '<button class="nav-b" type="button" data-nav="prev">‹</button>' +
+          '<div class="mlabel">' + y + '年' + (m+1) + '月</div>' +
+          '<button class="nav-b" type="button" data-nav="next"' + (atNow ? ' disabled' : '') + '>›</button>' +
+        '</div>' +
+        '<div class="mstats">' +
+          '<div class="ms"><b>' + chk + '</b><span>打卡天数</span></div>' +
+          '<div class="ms"><b>' + full + '</b><span>满勤天数</span></div>' +
+          '<div class="ms"><b>' + rate + '%</b><span>完成率</span></div>' +
+        '</div>' +
+        '<div class="cal">' +
+          '<div class="cw">一</div><div class="cw">二</div><div class="cw">三</div><div class="cw">四</div>' +
+          '<div class="cw">五</div><div class="cw">六</div><div class="cw">日</div>' +
+          cells +
+        '</div>' +
+        '<div class="dayinfo">' + info + '</div>' +
+        '<div class="legend"><i class="lg1"></i>部分完成<i class="lg3"></i>全部完成</div>' +
+      '</section>';
+  }
+
+  function renderYear(){
+    var y = viewYear;
+    var rows = '', totReq = 0, totDone = 0, totChk = 0, best = -1, bestM = 1;
+
+    for (var m = 0; m < 12; m++){
+      var dim = new Date(y, m+1, 0).getDate();
+      var rq = 0, dn = 0, ck = 0;
+      for (var d = 1; d <= dim; d++){
+        var date = new Date(y, m, d);
+        if (date > today) break;
+        var st = dayStats(date);
+        rq += st.req; dn += st.done;
+        if (st.done > 0) ck++;
+      }
+      var rate = rq ? Math.round(dn / rq * 100) : 0;
+      totReq += rq; totDone += dn; totChk += ck;
+      if (rate > 0 && rate > best){ best = rate; bestM = m + 1; }
+
+      var isCur = (y === today.getFullYear() && m === today.getMonth());
+      rows += '<div class="yrow' + (isCur ? ' cur' : '') + '" data-m="' + m + '">' +
+                '<span class="ym">' + (m+1) + '月</span>' +
+                '<div class="ybar"><i style="width:' + rate + '%"></i></div>' +
+                '<span class="yv">' + rate + '%</span>' +
+              '</div>';
+    }
+
+    var totRate = totReq ? Math.round(totDone / totReq * 100) : 0;
+    var atNow = (y === today.getFullYear());
+
+    statBody.innerHTML =
+      '<section class="card plain">' +
+        '<div class="mhead">' +
+          '<button class="nav-b" type="button" data-nav="prev">‹</button>' +
+          '<div class="mlabel">' + y + '年' + (best >= 0 ? ' · 最佳 ' + bestM + '月 ' + best + '%' : '') + '</div>' +
+          '<button class="nav-b" type="button" data-nav="next"' + (atNow ? ' disabled' : '') + '>›</button>' +
+        '</div>' +
+        '<div class="mstats">' +
+          '<div class="ms"><b>' + totChk + '</b><span>打卡天数</span></div>' +
+          '<div class="ms"><b>' + totRate + '%</b><span>年度完成率</span></div>' +
+          '<div class="ms"><b>' + (best < 0 ? '—' : best + '%') + '</b><span>最佳月份</span></div>' +
+        '</div>' +
+        rows +
+      '</section>';
+  }
+
+  function renderStat(){
+    if (statMode === 'm') renderMonth(); else renderYear();
+  }
+
+  statSeg.addEventListener('click', function(e){
+    var b = e.target.closest ? e.target.closest('button') : null;
+    if (!b) return;
+    statMode = b.dataset.v;
+    Array.prototype.forEach.call(statSeg.children, function(x){
+      x.classList.toggle('on', x === b);
+    });
+    renderStat();
+  });
+
+  statBody.addEventListener('click', function(e){
+    var nb = e.target.closest ? e.target.closest('[data-nav]') : null;
+    if (nb && !nb.disabled){
+      if (statMode === 'm'){
+        var target = new Date(viewMonth.getFullYear(), viewMonth.getMonth() + (nb.dataset.nav === 'next' ? 1 : -1), 1);
+        if (target <= new Date(today.getFullYear(), today.getMonth(), 1)){
+          viewMonth = target;
+          selDate = null;
+        }
+      } else {
+        viewYear += (nb.dataset.nav === 'next' ? 1 : -1);
+        if (viewYear > today.getFullYear()) viewYear = today.getFullYear();
+      }
+      renderStat();
+      return;
+    }
+
+    var cell = e.target.closest ? e.target.closest('.cell[data-d]') : null;
+    if (cell){
+      var parts = cell.dataset.d.split('-');
+      selDate = new Date(+parts[0], +parts[1]-1, +parts[2]);
+      renderMonth();
+      return;
+    }
+
+    var row = e.target.closest ? e.target.closest('.yrow') : null;
+    if (row){
+      viewMonth = new Date(viewYear, +row.dataset.m, 1);
+      selDate = null;
+      statMode = 'm';
+      Array.prototype.forEach.call(statSeg.children, function(x){
+        x.classList.toggle('on', x.dataset.v === 'm');
+      });
+      renderStat();
+      return;
+    }
+  });
+
+  /* ===================== 身体页面 ===================== */
+  var bodyData = (function(){
+    try{
+      var raw = JSON.parse(localStorage.getItem('fitcal:body') || 'null');
+      if (raw && Array.isArray(raw.logs)) return raw;
+    }catch(e){}
+    return {h:null, logs:[]};
+  })();
+  function saveBody(){
+    try{ localStorage.setItem('fitcal:body', JSON.stringify(bodyData)); }catch(e){}
+  }
+  function byDate(a,b){ return a.d < b.d ? -1 : (a.d > b.d ? 1 : 0); }
+  function lastOf(field){
+    var arr = bodyData.logs.filter(function(x){ return x[field] != null; }).sort(byDate);
+    return arr.length ? arr[arr.length-1][field] : null;
+  }
+  function bmiOf(w, h){
+    if (!w || !h) return null;
+    var m = h / 100;
+    return w / (m*m);
+  }
+  function bmiClass(b){
+    if (b < 18.5) return ['偏瘦', 't-low'];
+    if (b < 24)   return ['正常', 't-good'];
+    if (b < 28)   return ['超重', 't-warn'];
+    return ['肥胖', 't-bad'];
+  }
+
+  var chartMetric = 'w';
+  var chartEl = document.getElementById('chart');
+  var chartEmpty = document.getElementById('chartEmpty');
+  var chartLast = document.getElementById('chartLast');
+
+  function drawChart(){
+    var metric = chartMetric;
+    var color = metric === 'w' ? '#c8f751' : '#6fd6b8';
+    var unit  = metric === 'w' ? 'kg' : 'cm';
+    var pts = bodyData.logs.filter(function(x){ return x[metric] != null; }).sort(byDate).slice(-14);
+
+    if (pts.length < 2){
+      chartEl.innerHTML = '';
+      chartEl.style.display = 'none';
+      chartLast.style.display = 'none';
+      chartEmpty.style.display = 'block';
+      return;
+    }
+    chartEl.style.display = 'block';
+    chartEmpty.style.display = 'none';
+    chartLast.style.display = 'flex';
+
+    var W = 300, H = 110, PL = 12, PR = 12, PT = 12, PB = 14;
+    var vals = pts.map(function(p){ return p[metric]; });
+    var mn = Math.min.apply(null, vals), mx = Math.max.apply(null, vals);
+    if (mx - mn < 0.5){ mx = mn + 0.5; }
+    var n = pts.length;
+
+    function X(i){ return PL + (W - PL - PR) * (i / (n - 1)); }
+    function Y(v){ return PT + (H - PT - PB) * (1 - (v - mn) / (mx - mn)); }
+
+    var d = 'M' + pts.map(function(p, i){
+      return X(i).toFixed(1) + ' ' + Y(p[metric]).toFixed(1);
+    }).join(' L ');
+
+    var dots = pts.map(function(p, i){
+      return '<circle cx="' + X(i).toFixed(1) + '" cy="' + Y(p[metric]).toFixed(1) + '" r="2.4" fill="' + color + '"/>';
+    }).join('');
+
+    chartEl.setAttribute('viewBox', '0 0 300 110');
+    chartEl.innerHTML =
+      '<path d="' + d + '" fill="none" stroke="' + color + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity=".9"/>' +
+      dots;
+
+    var f = pts[0], l = pts[n-1];
+    document.getElementById('clFirst').textContent = f.d.slice(5).replace('-', '/') + '　' + f[metric] + unit;
+    document.getElementById('clLast').textContent = l[metric] + unit;
+  }
+
+  function renderBody(){
+    var logs = bodyData.logs.slice().sort(byDate);
+    var last = logs.length ? logs[logs.length-1] : null;
+    var h = bodyData.h;
+
+    var w = lastOf('w'), waist = lastOf('waist'), bf = lastOf('bf');
+    document.getElementById('bW').textContent = w != null ? w : '—';
+    document.getElementById('bWaist').textContent = waist != null ? waist : '—';
+    document.getElementById('bBf').textContent = bf != null ? bf : '—';
+    document.getElementById('bH').textContent = h ? h : '—';
+
+    var bmi = bmiOf(w, h);
+    var bmiEl = document.getElementById('bBmi');
+    var tagEl = document.getElementById('bTag');
+    if (bmi){
+      bmiEl.textContent = bmi.toFixed(1);
+      var c = bmiClass(bmi);
+      tagEl.textContent = c[0];
+      tagEl.className = 'btag ' + c[1];
+      tagEl.style.display = 'inline-block';
+    } else {
+      bmiEl.textContent = '—';
+      tagEl.style.display = 'none';
+    }
+
+    // 历史列表
+    var list = document.getElementById('bodyList');
+    if (!logs.length){
+      list.innerHTML = '<p class="chart-empty" style="padding:16px 0">还没有记录，点上方「＋ 记录身体数据」开始</p>';
+    } else {
+      list.innerHTML = logs.slice().reverse().map(function(x){
+        var parts = [];
+        if (x.w != null) parts.push(x.w + '<small>kg</small>');
+        if (x.waist != null) parts.push('腰 ' + x.waist + '<small>cm</small>');
+        if (x.bf != null) parts.push('脂 ' + x.bf + '<small>%</small>');
+        var b = bmiOf(x.w, h);
+        return '<div class="hitem">' +
+                 '<span class="hd">' + x.d.slice(5).replace('-', '/') + '</span>' +
+                 '<span class="hw">' + parts.join('　') + (b ? '<small>BMI ' + b.toFixed(1) + '</small>' : '') + '</span>' +
+                 '<button class="hdel" type="button" data-del="' + x.d + '">×</button>' +
+               '</div>';
+      }).join('');
+    }
+
+    drawChart();
+  }
+
+  document.getElementById('bodyList').addEventListener('click', function(e){
+    var b = e.target.closest ? e.target.closest('[data-del]') : null;
+    if (!b) return;
+    if (!window.confirm('删除 ' + b.dataset.d + ' 这条记录？')) return;
+    bodyData.logs = bodyData.logs.filter(function(x){ return x.d !== b.dataset.d; });
+    saveBody();
+    renderBody();
+  });
+
+  document.getElementById('metricSeg').addEventListener('click', function(e){
+    var b = e.target.closest ? e.target.closest('button') : null;
+    if (!b) return;
+    chartMetric = b.dataset.m;
+    Array.prototype.forEach.call(this.children, function(x){
+      x.classList.toggle('on', x === b);
+    });
+    drawChart();
+  });
+
+  document.getElementById('hBtn').addEventListener('click', function(){
+    var v = window.prompt('输入身高（cm）', bodyData.h || '');
+    if (v === null) return;
+    var n = parseFloat(String(v).replace(',', '.'));
+    if (!n || n < 100 || n > 250){ window.alert('请输入 100–250 之间的身高'); return; }
+    bodyData.h = Math.round(n * 10) / 10;
+    saveBody();
+    renderBody();
+  });
+
+  var formEl = document.getElementById('bodyForm');
+  function openForm(){
+    formEl.classList.add('on');
+    document.getElementById('fDate').value = iso(today);
+    document.getElementById('fW').value = lastOf('w') || '';
+    document.getElementById('fWaist').value = lastOf('waist') || '';
+    document.getElementById('fBf').value = lastOf('bf') || '';
+    setTimeout(function(){
+      formEl.scrollIntoView({behavior:'smooth', block:'center'});
+    }, 60);
+  }
+  document.getElementById('addBtn').addEventListener('click', function(){
+    if (formEl.classList.contains('on')) formEl.classList.remove('on');
+    else openForm();
+  });
+  document.getElementById('fCancel').addEventListener('click', function(){
+    formEl.classList.remove('on');
+  });
+
+  document.getElementById('fSave').addEventListener('click', function(){
+    var d = document.getElementById('fDate').value || iso(today);
+    var w  = parseFloat(document.getElementById('fW').value.replace(',', '.'));
+    var wa = parseFloat(document.getElementById('fWaist').value.replace(',', '.'));
+    var bf = parseFloat(document.getElementById('fBf').value.replace(',', '.'));
+
+    if (!w && !wa && !bf){ window.alert('至少填写体重、腰围、体脂中的一项'); return; }
+    if (w && (w < 20 || w > 300)){ window.alert('体重请填 20–300 kg'); return; }
+    if (wa && (wa < 30 || wa > 200)){ window.alert('腰围请填 30–200 cm'); return; }
+    if (bf && (bf < 2 || bf > 70)){ window.alert('体脂请填 2–70 %'); return; }
+
+    var rec = {d:d};
+    if (w) rec.w = Math.round(w * 10) / 10;
+    if (wa) rec.waist = Math.round(wa * 10) / 10;
+    if (bf) rec.bf = Math.round(bf * 10) / 10;
+
+    bodyData.logs = bodyData.logs.filter(function(x){ return x.d !== d; });
+    bodyData.logs.push(rec);
+    saveBody();
+
+    formEl.classList.remove('on');
+    renderBody();
+
+    if (!bodyData.h){
+      var hv = window.prompt('还缺身高，用于计算 BMI（cm）', '');
+      if (hv !== null){
+        var n = parseFloat(String(hv).replace(',', '.'));
+        if (n >= 100 && n <= 250){
+          bodyData.h = Math.round(n * 10) / 10;
+          saveBody();
+          renderBody();
+        }
+      }
+    }
+  });
+
+  /* ===================== Tab 切换 ===================== */
+  function showTab(name){
+    ['plan','stat','body'].forEach(function(k){
+      document.getElementById('p-' + k).classList.toggle('on', k === name);
+      var t = document.querySelector('.tab[data-tab="' + k + '"]');
+      if (t) t.classList.toggle('on', k === name);
+    });
+    if (name === 'stat') renderStat();
+    if (name === 'body') renderBody();
+    window.scrollTo(0, 0);
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('.tab'), function(b){
+    b.addEventListener('click', function(){ showTab(b.dataset.tab); });
+  });
+
+  /* ===================== 启动 ===================== */
+  render();
+  renderStat();
+  renderBody();
+
+  /* ===================== PWA ===================== */
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function(){
+      navigator.serviceWorker.register('./sw.js').catch(function(){});
+    });
+  }
+})();
+</script>
+</body>
+</html>
